@@ -23,6 +23,7 @@ int	main(int ac, char **av)
 		printf("Error\nFailed to create window\n");
 		return (1);
 	}
+	setup_hooks(&game);
 	mlx_loop(game.mlx);
 	return (0);
 }

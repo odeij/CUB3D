@@ -13,9 +13,12 @@ LIBFT	= $(LIBFT_DIR)/libft.a
 MLX		= $(MLX_DIR)/libmlx.a
 
 INCLUDES	= -I$(INC_DIR) -I$(LIBFT_DIR) -I$(MLX_DIR)
-LIBS		= -L$(LIBFT_DIR) -lft -L$(MLX_DIR) -lmlx -lXext -lX11 -lm
+LIBS		= -L$(LIBFT_DIR) -lft -L$(MLX_DIR) -lmlx \
+		  -L/usr/X11/lib -lXext -lX11 -lm
 
-SRC		= main.c
+SRC		= main.c \
+		  cleanup/free.c \
+		  events/hooks.c
 
 SRCS	= $(addprefix $(SRC_DIR)/, $(SRC))
 OBJS	= $(addprefix $(OBJ_DIR)/, $(SRC:.c=.o))

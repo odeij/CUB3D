@@ -24,6 +24,7 @@
 # define KEY_D 3
 # define KEY_LEFT 4
 # define KEY_RIGHT 5
+# define KEY_ESC 65307
 
 typedef struct s_config
 {
@@ -78,5 +79,11 @@ typedef struct s_game
 void	free_split(char **arr);
 void	free_game(t_game *game);
 void	error_exit(t_game *game, char *msg);
+
+/* events */
+int		close_game(t_game *game);
+
+/* hooks */
+void	setup_hooks(t_game *game);
 
 #endif
