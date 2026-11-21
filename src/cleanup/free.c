@@ -12,43 +12,43 @@
 
 #include "cub3d.h"
 
-void    free_split(char **arr)
+void	free_split(char **arr)
 {
-    int i;
+	int	i;
 
-    i = 0;
-    if (arr == NULL)
-        return;
-
-    while (arr[i])
-    {
-        free(arr[i]);
-        i++;
-    }
-    free(arr);
+	i = 0;
+	if (arr == NULL)
+		return ;
+	while (arr[i])
+	{
+		free(arr[i]);
+		i++;
+	}
+	free(arr);
 }
 
-void    free_game(t_game *game)
+/* MLX cleanup (textures, frame, window, display) will be added by teammate */
+void	free_game(t_game *game)
 {
-    int i;
+	int	i;
 
-    i = 0;
-    while (i < 4)
-    {
-        free(game->config.tex_path[i]);
-        game->config.tex_path[i] = NULL;
-        i++;
-    }
-    free_split(game->map.grid);
-    game->map.grid = NULL;
-    free_split(game->lines);
-    game->lines = NULL;
+	i = 0;
+	while (i < 4)
+	{
+		free(game->config.tex_path[i]);
+		game->config.tex_path[i] = NULL;
+		i++;
+	}
+	free_split(game->map.grid);
+	game->map.grid = NULL;
+	free_split(game->lines);
+	game->lines = NULL;
 }
 
-void    error_exit(t_game *game, char *msg)
+void	error_exit(t_game *game, char *msg)
 {
-    ft_putstr_fd("Error\n", 2);
-    ft_putendl_fd(msg, 2);
-    free_game(game);
-    exit(1);
+	ft_putstr_fd("Error\n", 2);
+	ft_putendl_fd(msg, 2);
+	free_game(game);
+	exit(1);
 }

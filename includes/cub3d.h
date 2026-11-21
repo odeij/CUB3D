@@ -1,3 +1,15 @@
+/* ************************************************************************** */
+/*                                                                            */
+/*                                                        :::      ::::::::   */
+/*   cub3d.h                                            :+:      :+:    :+:   */
+/*                                                    +:+ +:+         +:+     */
+/*   By: ojamaled <ojamaled@student.42.fr>          +#+  +:+       +#+        */
+/*                                                +#+#+#+#+#+   +#+           */
+/*   Created: 2026/11/21 21:04:04 by ojamaled          #+#    #+#             */
+/*   Updated: 2026/11/21 21:04:04 by ojamaled         ###   ########.fr       */
+/*                                                                            */
+/* ************************************************************************** */
+
 #ifndef CUB3D_H
 # define CUB3D_H
 
@@ -29,16 +41,16 @@
 typedef struct s_config
 {
 	char	*tex_path[4];
-	int	floor_color;
-	int	ceiling_color;
-}		t_config;
+	int		floor_color;
+	int		ceiling_color;
+}	t_config;
 
 typedef struct s_map
 {
 	char	**grid;
-	int	width;
-	int	height;
-}		t_map;
+	int		width;
+	int		height;
+}	t_map;
 
 typedef struct s_player
 {
@@ -50,17 +62,26 @@ typedef struct s_player
 	float	plane_y;
 }	t_player;
 
+/*
+** t_img fields:
+** - ptr: MLX opaque image pointer
+** - addr: raw image memory, byte by byte
+** - bpp: bits per pixel
+** - line_len: number of bytes in one image row
+** - endian: byte order information returned by mlx
+*/
 typedef struct s_img
 {
-	void	*ptr; //MLX opaque image pointer
-	char	*addr; //raw image memory byte_by_byte
-	int	bpp; // bits per pixel
-	int	line_len; // number of bytes in one image row
-	int	endian; //byte order information returned by mlx
-	int	width;
-	int	height;
+	void	*ptr;
+	char	*addr;
+	int		bpp;
+	int		line_len;
+	int		endian;
+	int		width;
+	int		height;
 }	t_img;
 
+/* lines: raw file lines, only used during parsing */
 typedef struct s_game
 {
 	void		*mlx;
@@ -70,19 +91,20 @@ typedef struct s_game
 	t_config	config;
 	t_map		map;
 	t_player	player;
-	int		keys[8];
-	char		**lines;//only used during parsing
-
+	int			keys[8];
+	char		**lines;
 }	t_game;
 
 /* cleanup */
+/* free_game frees tex_path[0..3], map.grid and lines (MLX: teammate) */
 void	free_split(char **arr);
-/* frees tex_path[0..3], map.grid and lines (MLX cleanup: teammate) */
 void	free_game(t_game *game);
 void	error_exit(t_game *game, char *msg);
 
 /* parsing */
 int		check_extension(char *path);
 char	**read_file(char *path);
+int		parse_elements(t_game *game);
+void	set_color(t_game *game, int *slot, char *rest);
 
 #endif

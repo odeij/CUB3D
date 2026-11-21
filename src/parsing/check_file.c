@@ -12,19 +12,23 @@
 
 #include "cub3d.h"
 
-int check_extension(char *path)
+/*
+** check_extension: 1 = ok, 0 = wrong
+** - ft_strrchr searches path for the last '/'; the name starts after it
+** - the name must be longer than ".cub" and end with ".cub"
+*/
+int	check_extension(char *path)
 {
-    char    *name;
-    int     len;
+	char	*name;
+	int		len;
 
-    name = ft_strrchr(path, '/'); //searches path for the last /.
-    if (name)
-        name = name + 1;
-    else
-        name = path;
-
-    len = ft_strlen(name);
-    if (len <= 4)
-        return (0);
-    return (ft_strncmp(name + len - 4, ".cub", 4) == 0);
-}//1 = ok, 0 = wrong
+	name = ft_strrchr(path, '/');
+	if (name)
+		name = name + 1;
+	else
+		name = path;
+	len = ft_strlen(name);
+	if (len <= 4)
+		return (0);
+	return (ft_strncmp(name + len - 4, ".cub", 4) == 0);
+}
