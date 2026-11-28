@@ -106,5 +106,8 @@ int		check_extension(char *path);
 char	**read_file(char *path);
 int		parse_elements(t_game *game);
 void	set_color(t_game *game, int *slot, char *rest);
+int		is_blank(char *s);
+void	parse_map(t_game *game, int start);
+void	check_map_closed(t_game *game);
 
 #endif

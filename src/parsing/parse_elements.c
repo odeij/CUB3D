@@ -16,7 +16,7 @@
 ** is_blank walks past spaces. If it lands on '\0',
 ** the line was empty or only spaces.
 */
-static int	is_blank(char *s)
+int	is_blank(char *s)
 {
 	while (*s == ' ')
 		s++;
