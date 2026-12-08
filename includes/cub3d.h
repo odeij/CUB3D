@@ -86,4 +86,8 @@ int		close_game(t_game *game);
 /* hooks */
 void	setup_hooks(t_game *game);
 
+/* Render */
+void put_pixel(t_img *img, int x, int y, int color);
+void fill_frame(t_img *img, int ceiling_color, int floor_color);
+
 #endif

@@ -18,7 +18,8 @@ LIBS		= -L$(LIBFT_DIR) -lft -L$(MLX_DIR) -lmlx \
 
 SRC		= main.c \
 		  cleanup/free.c \
-		  events/hooks.c
+		  events/hooks.c \
+		  render/image.c
 
 SRCS	= $(addprefix $(SRC_DIR)/, $(SRC))
 OBJS	= $(addprefix $(OBJ_DIR)/, $(SRC:.c=.o))
