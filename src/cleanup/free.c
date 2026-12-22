@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   free.c                                             :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: ojamaled <ojamaled@student.42.fr>          +#+  +:+       +#+        */
+/*   By: hslim <hslim@student.42.fr>                +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/03 19:19:26 by ojamaled          #+#    #+#             */
-/*   Updated: 2026/11/03 20:05:57 by ojamaled         ###   ########.fr       */
+/*   Updated: 2026/12/21 09:52:32 by hslim            ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -46,6 +46,7 @@ static void	free_graphics(t_game *game)
 		mlx_destroy_window(game->mlx, game->win);
 	mlx_destroy_display(game->mlx);
 	free(game->mlx);
+	game->mlx = NULL;
 }
 
 void	free_game(t_game *game)

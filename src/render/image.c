@@ -10,19 +10,16 @@
 /*                                                                            */
 /* ************************************************************************** */
 
-
 #include "cub3d.h"
 
-void put_pixel(t_img *img, int x, int y, int color)
+void	put_pixel(t_img *img, int x, int y, int color)
 {
-    char *pixel;
+	char	*pixel;
 
-    if (x < 0 || y < 0 || x >= img->width || y >= img->height)
-        return ;
-
-    pixel = img->addr + y *img->line_len + x * (img->bpp / 8);
-    *(unsigned int *)pixel = (unsigned int)color;
-
+	if (x < 0 || y < 0 || x >= img->width || y >= img->height)
+		return ;
+	pixel = img->addr + y * img->line_len + x * (img->bpp / 8);
+	*(unsigned int *)pixel = (unsigned int)color;
 }
 
 void	fill_frame(t_img *img, int ceiling_color, int floor_color)
