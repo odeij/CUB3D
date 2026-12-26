@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   free.c                                             :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: ojamaled <ojamaled@student.42.fr>          +#+  +:+       +#+        */
+/*   By: hslim <hslim@student.42.fr>                +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/03 19:19:26 by ojamaled          #+#    #+#             */
-/*   Updated: 2026/11/03 20:05:57 by ojamaled         ###   ########.fr       */
+/*   Updated: 2026/12/21 09:52:32 by hslim            ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -27,11 +27,35 @@ void	free_split(char **arr)
 	free(arr);
 }
 
-/* MLX cleanup (textures, frame, window, display) will be added by teammate */
+static void	free_graphics(t_game *game)
+{
+	int	i;
+
+	if (game->mlx == NULL)
+		return ;
+	i = 0;
+	while (i < 4)
+	{
+		if (game->textures[i].ptr != NULL)
+			mlx_destroy_image(game->mlx, game->textures[i].ptr);
+		i++;
+	}
+	if (game->frame.ptr != NULL)
+		mlx_destroy_image(game->mlx, game->frame.ptr);
+	if (game->win != NULL)
+		mlx_destroy_window(game->mlx, game->win);
+	mlx_destroy_display(game->mlx);
+	free(game->mlx);
+	game->mlx = NULL;
+}
+
 void	free_game(t_game *game)
 {
 	int	i;
 
+	if (game == NULL)
+		return ;
+	free_graphics(game);
 	i = 0;
 	while (i < 4)
 	{
