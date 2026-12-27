@@ -1,9 +1,9 @@
-NO ./assets/rooms/backrooms.xpm
-SO ./assets/rooms/backrooms.xpm
-WE ./assets/rooms/backrooms.xpm
-EA ./assets/rooms/backrooms.xpm
-F 128,105,54
-C 195,186,138
+NO ./assets/backrooms/north.xpm
+SO ./assets/backrooms/south.xpm
+WE ./assets/backrooms/west.xpm
+EA ./assets/backrooms/east.xpm
+F 113,94,54
+C 224,216,169
 
 111111111111111111111111111111111
 100000000000000000000000000000001

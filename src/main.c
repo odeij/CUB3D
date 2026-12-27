@@ -56,7 +56,7 @@ int	main(int ac, char **av)
 		error_exit(&game, "Usage: ./cub3D <map.cub>");
 	load_scene(&game, av[1]);
 	init_graphics(&game);
-	init_rooms(&game, av[1]);
+	load_textures(&game);
 	render_frame(&game);
 	setup_hooks(&game);
 	mlx_expose_hook(game.win, present_frame, &game);

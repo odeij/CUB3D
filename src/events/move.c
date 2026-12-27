@@ -60,7 +60,7 @@ static void	turn_player(t_player *p, double angle)
 	p->plane_y = p->dir_x * 0.66;
 }
 
-static double	frame_time(t_game *game)
+double	frame_time(t_game *game)
 {
 	struct timeval	tv;
 	double			now;
@@ -77,28 +77,12 @@ static double	frame_time(t_game *game)
 	return (fmin(elapsed, 0.05));
 }
 
-int	update_frame(t_game *game)
+void	advance_player(t_game *game, double dt)
 {
-	double		dt;
-	int			turn;
-	t_player	old;
+	int	turn;
 
-	if (!game->rooms.timer && !ft_memchr(game->keys, 1, sizeof(game->keys)))
-	{
-		game->last_frame = 0;
-		mlx_loop_hook(game->mlx, NULL, NULL);
-		return (0);
-	}
-	dt = frame_time(game);
-	if (dt == 0)
-		return (0);
 	turn = game->keys[KEY_RIGHT] - game->keys[KEY_LEFT];
 	if (turn)
 		turn_player(&game->player, turn * TURN_SPEED * dt);
-	old = game->player;
 	move_player(game, MOVE_SPEED * dt);
-	advance_rooms(game, old, dt);
-	render_frame(game);
-	mlx_put_image_to_window(game->mlx, game->win, game->frame.ptr, 0, 0);
-	return (0);
 }

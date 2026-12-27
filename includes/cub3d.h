@@ -42,7 +42,15 @@
 # define MOVE_SPEED 3.0
 # define TURN_SPEED 2.0
 # define MARGIN 0.15
-# define DURATION 0.88
+
+typedef struct s_xpm
+{
+	int		width;
+	int		height;
+	int		colors;
+	int		cpp;
+	char	**keys;
+}	t_xpm;
 
 typedef struct s_config
 {
@@ -87,14 +95,6 @@ typedef struct s_img
 	int		height;
 }	t_img;
 
-typedef struct s_rooms
-{
-	int		level;
-	int		encounter;
-	double	remaining;
-	double	timer;
-}	t_rooms;
-
 /* lines: raw file lines, only used during parsing */
 typedef struct s_game
 {
@@ -105,7 +105,6 @@ typedef struct s_game
 	t_config	config;
 	t_map		map;
 	t_player	player;
-	t_rooms		rooms;
 	int			keys[6];
 	double		last_frame;
 	char		**lines;
@@ -134,6 +133,10 @@ void	error_exit(t_game *game, char *msg);
 
 /* parsing */
 int		check_extension(char *path);
+char	*read_text(char *path);
+char	*xpm_record(char **p);
+int		check_palette(char **p, t_xpm *xpm);
+int		valid_xpm(char *path);
 char	**read_file(char *path);
 int		parse_elements(t_game *game);
 void	set_color(t_game *game, int *slot, char *rest);
@@ -144,34 +147,15 @@ void	load_scene(t_game *game, char *path);
 void	init_ray(t_ray *ray, const t_player *player, int x);
 int		perform_dda(t_ray *ray, const t_map *map);
 
-typedef struct s_effect
-{
-	double	size;
-	double	offset;
-	double	bob;
-	int		kind;
-}	t_effect;
-
-typedef struct s_scan
-{
-	double	u;
-	double	v;
-	double	step_u;
-	double	step_v;
-	int		light;
-}	t_scan;
-
-/* themed rooms */
-int		shade(unsigned int color, int light);
-int		mask(double x, double y, int kind, int grain);
-void	init_rooms(t_game *game, char *path);
-void	room_surfaces(t_game *game);
-void	room_wall(t_game *game, int x, t_ray *ray);
-void	advance_rooms(t_game *game, t_player old, double dt);
-void	draw_encounter(t_game *game);
+/* textures */
+void	load_textures(t_game *game);
+int		wall_face(const t_ray *ray);
+int		wall_column(t_player *p, t_ray *ray, int width);
 
 /* display */
 int		close_game(t_game *game);
+double	frame_time(t_game *game);
+void	advance_player(t_game *game, double dt);
 int		update_frame(t_game *game);
 void	setup_hooks(t_game *game);
 void	put_pixel(t_img *img, int x, int y, int color);

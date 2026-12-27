@@ -1,7 +1,7 @@
-NO ./minilibx/test/open.xpm
-SO ./minilibx/test/open.xpm
-WE ./minilibx/test/open.xpm
-EA ./minilibx/test/open.xpm
+NO ./assets/walls/north.xpm
+SO ./assets/walls/south.xpm
+WE ./assets/walls/west.xpm
+EA ./assets/walls/east.xpm
 F 52,55,67
 C 164,203,224
 

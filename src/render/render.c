@@ -12,36 +12,39 @@
 
 #include "cub3d.h"
 
-static int	wall_color(const t_ray *ray)
+static int	sample(t_img *img, int tx, int y, double height)
 {
-	if (ray->side == 0)
-	{
-		if (ray->step_x > 0)
-			return (0xC96343);
-		return (0xF0AB66);
-	}
-	if (ray->step_y > 0)
-		return (0x427487);
-	return (0x65A9AB);
+	int		ty;
+	char	*pixel;
+
+	ty = ((y + 0.5 - WIN_HEIGHT / 2) / height + 0.5) * img->height;
+	if (ty >= img->height)
+		ty = img->height - 1;
+	if (ty < 0)
+		ty = 0;
+	pixel = img->addr + ty * img->line_len + tx * (img->bpp / 8);
+	return (*(unsigned int *)pixel);
 }
 
-static void	draw_wall(t_img *frame, int x, const t_ray *ray)
+/* Clip screen coordinates only. The full height controls texture scaling. */
+static void	draw_wall(t_game *game, int x, t_ray *ray)
 {
-	int	line_height;
-	int	draw_start;
-	int	draw_end;
-	int	color;
+	t_img	*img;
+	double	height;
+	int		tx;
+	int		y;
+	int		end;
 
-	line_height = frame->height;
-	if (ray->perp_wall_dist > 1.0)
-		line_height = (int)(frame->height / ray->perp_wall_dist);
-	if (line_height < 1)
-		line_height = 1;
-	draw_start = (frame->height - line_height) / 2;
-	draw_end = draw_start + line_height;
-	color = wall_color(ray);
-	while (draw_start < draw_end)
-		put_pixel(frame, x, draw_start++, color);
+	img = &game->textures[wall_face(ray)];
+	tx = wall_column(&game->player, ray, img->width);
+	height = WIN_HEIGHT / fmax(ray->perp_wall_dist, 0.000001);
+	y = fmax(0, ceil((WIN_HEIGHT - height - 1) / 2));
+	end = fmin(WIN_HEIGHT, ceil((WIN_HEIGHT + height - 1) / 2));
+	while (y < end)
+	{
+		put_pixel(&game->frame, x, y, sample(img, tx, y, height));
+		y++;
+	}
 }
 
 void	render_frame(t_game *game)
@@ -49,23 +52,15 @@ void	render_frame(t_game *game)
 	t_ray	ray;
 	int		x;
 
-	if (game->rooms.level)
-		room_surfaces(game);
-	else
-		fill_frame(&game->frame, game->config.ceiling_color,
-			game->config.floor_color);
+	fill_frame(&game->frame, game->config.ceiling_color,
+		game->config.floor_color);
 	x = 0;
 	while (x < WIN_WIDTH)
 	{
 		init_ray(&ray, &game->player, x);
 		if (!perform_dda(&ray, &game->map))
 			error_exit(game, "Ray left the map");
-		if (game->rooms.level)
-			room_wall(game, x, &ray);
-		else
-			draw_wall(&game->frame, x, &ray);
+		draw_wall(game, x, &ray);
 		x++;
 	}
-	if (game->rooms.timer > 0)
-		draw_encounter(game);
 }

@@ -1,5 +1,6 @@
 .DS_Store
 /cub3D
+/cub3D_bonus
 /obj/
 *.a
 *.o

@@ -1,0 +1,12 @@
+NO ./assets/walls/north.xpm
+SO ./assets/walls/south.xpm
+WE ./assets/walls/west.xpm
+EA ./assets/walls/east.xpm
+F 52,55,67
+C 164,203,224
+
+11111
+10001
+10N01
+10001
+11111

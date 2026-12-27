@@ -22,25 +22,22 @@ Start at [main.c](../src/main.c) and [cub3d.h](../includes/cub3d.h). Read the st
 
 | Type | What it holds | Lifetime |
 |---|---|---|
-| t_game | MLX context, window, frame, textures, config, map, player, room effects, keys, timing and temporary lines | Local variable in main, passed by pointer while the event loop runs |
+| t_game | MLX context, window, frame, textures, config, map, player, keys, timing and temporary lines | Local variable in main, passed by pointer while the event loop runs |
 | t_config | Four owned texture path strings and two packed RGB values | Paths released during cleanup |
 | t_map | Owned, null-terminated row array, width and height | After parsing until shutdown |
 | t_player | Floating-point position, forward direction and camera plane | Updated by movement and turning |
 | t_ray | Two direction components, integer cell, crossing times, increments, step signs, side and depth | Reused for each screen column |
 | t_img | MLX image handle, borrowed pixel address, dimensions, bits per pixel, stride and endian flag | Destroy the MLX image once |
-| t_rooms | Theme number, encounter count, walking distance left and timer | Zeroed for ordinary maps |
-| t_scan | World-space row coordinates, increments and light | One textured surface scanline |
-| t_effect | Face variant, size, horizontal offset and vertical bob | One animation frame |
 
 In C, `game.player` reads a member of a structure. `game->player` means `(*game).player` when game is a pointer. Passing `&game` lets callbacks update the original object. It stays valid while main waits inside mlx_loop. A copy such as `old = game->player` saves the previous six numbers for measuring actual displacement.
 
 ```text
 main
   ft_bzero → argument check → load_scene
-  init_graphics → init_rooms → render_frame
+  init_graphics → load_textures → render_frame
   setup_hooks → mlx_expose_hook → present_frame → mlx_loop
     key_press → update_frame → turn_player / move_player
-              → advance_rooms → render_frame → display image
+              → render_frame → display image
     expose → present_frame
     Escape or close → close_game → mlx_loop_end
   free_game → return 0
@@ -50,14 +47,14 @@ Zero initialization makes every unallocated pointer NULL. An error anywhere in l
 
 ### Build path
 
-The [Makefile](../Makefile) transforms each relative C name in SRC into an object under obj/. The pattern rule creates the parent directory, includes the headers and compiles with -Wall -Wextra -Werror. Linking combines project objects, libft, MLX, Xext, X11 and libm. A header change rebuilds the project objects. The library rules build missing archives. If you change library sources directly, explicitly rebuild the library or run make re. The default build has one executable and no separate bonus target.
+The [Makefile](../Makefile) transforms each relative C name in SRC into an object under obj/. The pattern rule creates the parent directory, includes the headers and compiles with -Wall -Wextra -Werror. Linking combines project objects, libft, MLX, Xext, X11 and libm. A header change rebuilds the project objects. The library rules build missing archives and track libft source and header changes. Run make re after editing MiniLibX. The bonus target links a separate cub3D_bonus executable. It replaces events/update.o with the two bonus objects. Each executable has exactly one update_frame function.
 
 ## 2. Parsing and validation
 
 ### From bytes to lines
 
 1. [check_extension](../src/parsing/check_file.c) examines the basename after the final slash. A bare .cub is too short. The suffix must match exactly.
-2. [read_file](../src/parsing/read_file.c) opens the file, calls read_all and closes its descriptor before checking the returned buffer. read_all reads up to BUF_SIZE bytes, terminates each chunk and joins it to the accumulated text. It frees the previous text after each join. Repeated joins can copy a large file many times.
+2. [read_file](../src/parsing/read_file.c) calls [read_text](../src/parsing/read_text.c), which opens the file and always closes it after read_all. The buffer grows by doubling capacity. Each growth copies only the bytes already read. Embedded NUL bytes and read failures cause an error.
 3. count_lines and line_len allow split_lines to preserve empty lines between rows. A terminal newline does not manufacture another map row. ft_calloc gives the pointer array a NULL sentinel. If a substring fails, free_split can safely stop at the first unfilled slot.
 4. The original buffer is freed after splitting. The strings in game->lines are independent allocations.
 
@@ -155,11 +152,11 @@ In [demo.cub](../maps/demo.cub), the spawn is (2.5, 4.5) facing east. Column 512
 
 ## 5. From wall depth to pixels
 
-### Ordinary maps
+### Wall projection
 
 [render_frame](../src/render/render.c) paints the background and repeats init_ray, perform_dda and the selected wall routine once per column. A ray escaping the grid is treated as an error. [fill_frame and put_pixel](../src/render/image.c) work on CPU-accessible memory. Only the finished frame is presented to X11.
 
-For a wall of unit height, the starting projection model is H / depth. draw_wall uses the whole screen when depth ≤ 1 and otherwise truncates the quotient, with a minimum of one pixel. Start at (H − height) / 2 and stop before start + height. That upper bound is exclusive. The rectangle from row 256 through 511 has 256 rows.
+For a wall of unit height the projection model is H / depth. draw_wall tests pixel centers at y + 0.5. The first row is ceil((H − height − 1) / 2), and the exclusive end is ceil((H + height − 1) / 2). Clamp to the visible frame. Rows 256 through 511 give 256 pixels.
 
 | Depth | Geometric height | Visible interval at H = 768 |
 |---:|---:|---|
@@ -170,30 +167,28 @@ For a wall of unit height, the starting projection model is H / depth. draw_wall
 
 Clipping protects the screen edges. Collision protects player movement. A wall can fill the screen while the player is still outside it.
 
-wall_color uses the crossed axis and step sign. The outward face is opposite the ray's travel along that axis.
+wall_face uses the crossed axis and step sign. The outward face is opposite the ray's travel along that axis.
 
-| side | step | Visible wall face | Debug RGB |
+| side | step | Visible wall face | Texture / reverse columns? |
 |---|---|---|---|
-| 0 | X positive | West | C96343 |
-| 0 | X negative | East | F0AB66 |
-| 1 | Y positive | North | 427487 |
-| 1 | Y negative | South | 65A9AB |
+| 0 | X positive | West | WE / no |
+| 0 | X negative | East | EA / yes |
+| 1 | Y positive | North | NO / yes |
+| 1 | Y negative | South | SO / no |
 
 ### Memory layout
 
 MLX creates the image. mlx_get_data_addr supplies the address, bits per pixel, bytes between row starts and byte order. For the supported 32-bit format, the byte offset is `y * line_len + x * 4`. With stride 4096, pixel (3, 2) begins at byte 8204. Padding may change the stride. The code accepts 32-bit buffers and assumes a compatible native packed pixel ordering. It does not implement pixel conversion for other layouts.
 
-### Wallpaper sampling
+### Directional XPM sampling
 
-[interior.c](../src/rooms/interior.c) recognizes exactly backrooms.cub, washrooms.cub and archive.cub by basename. init_rooms loads the NO path into textures[0] and stores its dimensions and pixel address. A missing wallpaper aborts initialization. Renaming a themed map changes the rendering mode.
+[load_textures](../src/render/textures.c) loads NO, SO, WE and EA into independent image slots. [valid_xpm](../src/parsing/xpm.c) checks quoted records and dimensions. [check_palette](../src/parsing/palette.c) stores a pointer to each color key in a temporary hash table. On a collision it checks the next slot, wrapping at the end. It rejects duplicate keys, malformed hex colors, incorrect row lengths and pixels with no matching color. The keys point into the file buffer, so only the table and file buffer need freeing before MLX decodes the texture. A failed load uses the common error path. All names go through the same renderer.
 
 1. wall_column computes the position along the hit face. For a vertical face, use pos_y + depth × ray_dir_y. For a horizontal face use pos_x + depth × ray_dir_x.
 2. Subtract floor(hit) to obtain the fraction inside the tile. In our earlier trace, hit Y is 2.5. Its fraction 0.5 selects column 64 in a 128-wide image.
-3. room_wall keeps the original floating-point height h, even if it exceeds the window. It clips only the visible row iteration. sample maps the center of each screen pixel to a texture row with `((y + 0.5 − H/2) / h + 0.5) × textureHeight` and clamps the index.
+3. draw_wall keeps the original floating-point height h, even if it exceeds the window. It clips only the visible row iteration. sample maps the center of each screen pixel to a texture row with `((y + 0.5 − H/2) / h + 0.5) × textureHeight` and clamps the index.
 4. At depth 0.75, h is 1024 and the original wall starts at −128. The visible top row samples about one eighth of the way down the texture. Restarting at texture row zero would stretch the visible portion.
-5. The code uses the texture's own stride when reading. A distance factor dims far walls. Side 1 is slightly darker to make changes of direction visible.
-
-**Evaluation boundary.** All four identifiers are parsed, but ordinary scenes still use debug colors and themed scenes read only textures[0]. Test this by supplying four different labeled XPMs. Correct general support would require loading each image, choosing it with the face table, using that image's dimensions, testing asymmetrical artwork for horizontal reversals and handling failure at each load. A successful demo does not prove this requirement.
+5. The selected image supplies its own dimensions and byte stride. Moving screen-right increases map Y when facing east, and decreases it when facing west. When facing south, moving screen-right decreases map X. Reverse the horizontal sample with width − 1 − column on east-facing and north-facing wall surfaces.
 
 ## 6. Input, movement and collision
 
@@ -211,9 +206,9 @@ The event number and event mask serve different purposes. The number chooses a c
 
 ### Follow a held W key
 
-In [move.c](../src/events/move.c), update_frame first checks the key array and active effect timer. With no held keys and no effect it clears last_frame and removes the loop callback. MLX continues waiting for events. This avoids rendering a stationary view continuously. While keys are held, frame_time returns zero until roughly 1/60 second has elapsed. This limits drawing frequency without sleeping the loop.
+In [update.c](../src/events/update.c), update_frame first checks the key array. With no held keys it clears last_frame and removes the loop callback. MLX continues waiting for events. This avoids rendering a stationary view continuously. While keys are held, frame_time returns zero until roughly 1/60 second has elapsed. This limits drawing frequency without sleeping the loop.
 
-gettimeofday supplies seconds and microseconds. Divide microseconds by 1,000,000.0. The first active frame and a backward clock jump use 1/60 second. A long pause is capped at 0.05 seconds. At 3 tiles per second the largest movement step is 0.15 tile. At 2 radians per second the largest turn is 0.1 radians.
+[move.c](../src/events/move.c) contains frame_time and advance_player. gettimeofday supplies seconds and microseconds. Divide microseconds by 1,000,000.0. The first active frame and a backward clock jump use 1/60 second. A long pause is capped at 0.05 seconds. At 3 tiles per second the largest movement step is 0.15 tile. At 2 radians per second the largest turn is 0.1 radians.
 
 ```text
 forward = W − S
@@ -235,15 +230,11 @@ new_y = old_x × sin(angle) + old_y × cos(angle)
 
 turn_player calculates both from the old components, normalizes with hypot and reconstructs the perpendicular plane. Positive angles look clockwise on a Y-down map. An east-facing player turned by π/2 should face south with a plane pointing west. Using an already-updated X to calculate Y distorts the rotation.
 
-## 7. How the room effects work
+## 7. Verify texture orientation
 
-[Surface projection](../src/rooms/surfaces.c) uses one loop over half the screen. At distance y + 0.5 pixels from the horizon, the row depth is (H/2)/(y + 0.5). The half-pixel offset prevents division by zero. A row near the horizon corresponds to a larger world distance. The left edge samples position + d × (direction − plane). The right edge would add twice the plane, so each pixel adds 128 × d × plane / W after scaling world coordinates by 64.
+Run maps/compass.cub. You start at (2.5, 2.5) facing north, looking at the south-facing wall 1.5 units away. Its projected height is 512 pixels. Look for S on red stone. Turn clockwise to see W on blue, N on teal and E on gold. The little mark under each letter points right. Walk close enough to clip the label, then back away. The texture should stay attached to the wall.
 
-- draw_scan writes mirrored floor and ceiling rows. Integer coordinate bits give repeated tile edges. XOR and a mask create deterministic carpet grain. The washrooms use darker seams.
-- ceiling uses the low 6 bits for local 64-unit tile coordinates and 7 bits for a larger repeating light pattern. shade multiplies red and blue together with a channel mask, then green separately, shifting right by eight to divide by 256.
-- [advance_rooms](../src/rooms/encounter.c) measures the Euclidean displacement after collision checks. Initial thresholds are 5, 6 and 7 tiles respectively. Turning or pushing directly into a wall adds no distance. The timer lasts 0.88 seconds of capped simulation time. While it is positive, motion does not count toward the next trigger.
-- After a trigger, the count and level determine the next threshold between 10 and 22 tiles. This is deterministic. Releasing all keys still lets the animation finish. The last redraw restores the normal scene.
-- draw_encounter calculates size, offset, bob and variant once per frame. draw_row transforms screen positions into local face coordinates, asks [mask.c](../src/rooms/mask.c) for a color and darkens the original pixel if mask returns −1. Squared distances form the eyes, two curves bound the grin and a repeating fractional coordinate shapes teeth. This is a screen overlay without a persistent enemy or wall occlusion.
+To isolate a bug, change only the NO and SO paths in a temporary copy. Only the north and south faces should swap. If the geometry changes, inspect map parsing. If the correct image is mirrored, inspect wall_column. If the image slides vertically, inspect sample and the unclipped height.
 
 ## 8. Ownership and error handling
 
@@ -251,8 +242,8 @@ Read [free.c](../src/cleanup/free.c) alongside [main.c](../src/main.c). For each
 
 | Resource | Created by | Released by |
 |---|---|---|
-| Scene file descriptor | open in read_file | close after read_all, including a read failure |
-| Temporary file buffer | ft_strdup / ft_strjoin | read_all frees replaced buffers, read_file frees the final one |
+| Scene file descriptor | open in read_text | close after read_all, including a read failure |
+| Temporary file buffer | malloc / grow | grow releases the old buffer, read_file or valid_xpm frees the result |
 | Raw lines and individual strings | split_lines and ft_substr | free_split on success, partial failure or free_game |
 | Texture path strings | ft_strtrim | free_game loops over four slots |
 | Grid and independent padded rows | build_grid and copy_row | free_split in free_game |
@@ -264,7 +255,7 @@ Read [free.c](../src/cleanup/free.c) alongside [main.c](../src/main.c). For each
 
 **Normal exit.** close_game unregisters the frame hook and requests mlx_loop_end. The callback returns while the display and window still exist. After mlx_loop returns to main, free_game destroys graphics, releases the four path strings and frees the grid and raw lines. Released owner pointers are cleared. The bundled loop can reach its last synchronization and hook check even during shutdown.
 
-**Failure example.** If a second player is found in the third row, copy_row has already attached the row to the zero-initialized grid. error_exit writes Error and an explanation to stderr, calls free_game and exits with status 1. Unallocated row slots remain NULL. No graphics were created. If wallpaper loading fails later, the same path also releases the existing frame, window and display.
+**Failure example.** If a second player is found in the third row, copy_row has already attached the row to the zero-initialized grid. error_exit writes Error and an explanation to stderr, calls free_game and exits with status 1. Unallocated row slots remain NULL. No graphics were created. If texture loading fails later, the same path also releases the existing frame, window and display.
 
 **Library boundary.** The X11 variant here has mlx_destroy_display and mlx_loop_end. A different MLX port may expose a different lifetime model. Check the bundled [loop](../minilibx/mlx_loop.c) and [image destructor](../minilibx/mlx_destroy_image.c) before changing ownership.
 
@@ -281,14 +272,13 @@ norminette src includes libft tests
 ./cub3D maps/demo.cub
 ```
 
-A second make should avoid relinking. [test_rays.c](../tests/test_rays.c) traces 1,024 columns per scene, asserts a positive finite depth and a wall at every hit, prints the center ray and renders into a heap buffer. It does not load room textures, simulate a key press or test an X11 display.
+A second make should avoid relinking. [test_rays.c](../tests/test_rays.c) traces all 1,024 columns, checks each hit, validates XPM records and tests face selection and flips. The headless frame uses synthetic textures with padded rows. Use the real executable to check X11 events, the MLX decoder and the artwork.
 
 | Scene | Center X | Center Y | Depth |
 |---|---:|---:|---:|
 | demo | 11 | 4 | 8.50 |
-| backrooms | 19 | 10 | 16.50 |
-| archive | 17 | 10 | 14.50 |
-| washrooms | 15 | 11 | 12.50 |
+| compass | 2 | 0 | 1.50 |
+| gallery | 2 | 6 | 1.50 |
 
 ### Negative and interactive tests
 
@@ -302,18 +292,18 @@ Use copies when editing a scene. Expect a nonzero exit and an explicit Error lin
 | Add a second spawn, remove the only spawn or insert X | Invalid player count or character |
 | Remove the wall next to the player or expose floor to padding | Open-map error |
 | Put a blank row in the middle | Empty-row error |
-| Keep basename backrooms.cub but give NO a missing file | Error after graphics initialization |
-| Change only EA to a missing path | Current limitation exposed, it is not loaded |
+| Give NO a missing file | Error after graphics initialization |
+| Change only EA to a missing path | Clean failure after releasing the first three images |
 | Hold W and an arrow, release, switch applications and return | Smooth combined movement, no stuck key |
 | Stand close to a wall and turn by a full circle | No out-of-bounds access or widening view |
-| Walk through the first themed trigger and release | Effect clears and idle view returns |
+| Turn in compass.cub | All four labels read correctly |
 | Escape and window close on separate launches | Both return normally and release graphics |
 
 For Linux, repeat both exit paths and at least one parsing and one graphics failure with Valgrind. On macOS use Apple leaks. Inspect the stack of any reported loss before assigning it to application or library code.
 
 ```sh
 valgrind --leak-check=full --show-leak-kinds=all --track-fds=yes ./cub3D maps/demo.cub
-leaks --atExit -- ./cub3D maps/backrooms.cub
+leaks --atExit -- ./cub3D maps/compass.cub
 ```
 
 ### Symptom to source
@@ -325,7 +315,7 @@ leaks --atExit -- ./cub3D maps/backrooms.cub
 | Straight wall curves | Normalization of the ray or use of Euclidean length |
 | Wall grows behind you | Step signs and saving depth before the increment |
 | Image has diagonal streaks | Byte stride, bpp and row address |
-| Wallpaper stretches near the camera | Original projected height in sample |
+| Texture stretches near the camera | Original projected height in sample |
 | Movement depends on computer speed | frame_time and conversion of microseconds |
 | Game crashes on a failed load | Zero initialization, assignment of owned rows and cleanup order |
 
@@ -377,16 +367,16 @@ Cover the answer column. Take turns choosing a question and ask the speaker to p
 | 28 | Which face is hit by a ray going east? | The wall's west-facing surface when crossing X positively. |
 | 29 | Why use line_len? | It gives the byte stride including possible padding between rows. |
 | 30 | Why present one image? | Updating CPU memory first avoids a separate X11 operation for every pixel. |
-| 31 | Which textures are actually displayed? | Ordinary maps show solid face colors. Themed maps sample the NO texture on all walls. |
+| 31 | Which image appears when moving due east and looking straight ahead toward the east? | The west-facing wall uses WE. The viewing direction determines the center ray. |
 | 32 | How do press and release support simultaneous actions? | Each key updates its own flag. update_frame reads all flags together. |
 | 33 | Why clear keys on focus loss? | A release may be delivered to another application. Clearing prevents continued motion. |
 | 34 | Why use delta time? | It scales distance and angle by elapsed time. The cap prevents a large jump after a pause. |
 | 35 | Why divide diagonal movement by √2? | Two perpendicular unit inputs have combined length √2. Normalization keeps speed consistent. |
 | 36 | Why update X and Y separately? | A blocked component can be rejected while allowing motion parallel to the wall. |
-| 37 | How does the effect know the player walked? | It subtracts actual displacement from a remaining distance, after collision checks. |
+| 37 | Why mirror a texture column? | For two faces, the along-wall coordinate decreases as screen X increases. Reversing the column keeps lettering upright and readable. |
 | 38 | Why does Escape defer cleanup? | MLX may still access its context after dispatch. Ending the loop first leaves it valid until control returns. |
 | 39 | What is the difference between a leak and an invalid read? | A leak loses ownership of allocated memory. An invalid read accesses memory outside its valid lifetime or bounds. One test cannot rule out both. |
-| 40 | What does make test leave unverified? | X11 callbacks, texture loading, live movement and themed rendering require separate interactive or integration tests. |
+| 40 | What does make test leave unverified? | The actual MLX decoder, live input and display require an X11 run. |
 
 ## 11. Live modification practice
 
@@ -395,15 +385,25 @@ Cover the answer column. Take turns choosing a question and ask the speaker to p
 | Narrow the field of view | Replace 0.66 consistently in spawn and turn_player, preferably with one header constant | Turn once and check the view stays narrow |
 | Slow the player by half | Change MOVE_SPEED from 3.0 to 1.5 | Hold W for the same interval and compare distance |
 | Invert arrow rotation | Reverse the subtraction forming turn | Right now turns counterclockwise and movement follows the new view |
-| Recolor just west-facing walls | Change the side 0, positive X return in wall_color | Test in demo.cub facing east |
-| Disable scares but keep textured rooms | Skip advance_rooms from a fresh process while retaining room rendering | Walk through the first trigger and verify ordinary motion |
+| Change just west-facing walls | Replace the WE path in a copy of demo.cub | Check the center wall at spawn |
+| Inspect clipping | Approach the wall in compass.cub | The center of the letter remains visible as its edges go off screen |
 | Explain a fourth texture load failure | Sketch a four-slot loader assigning each handle to the game as it succeeds | The existing free_graphics loop destroys previously loaded images and ignores NULL slots |
 
 ### Final rehearsal
 
 1. One partner draws the camera and walks through the demo center hit with no laptop. The other verifies the result with make test.
-2. Swap roles. Trace failures before parsing, halfway through a grid and during wallpaper initialization. Name every owner still alive at each point.
-3. Build from tracked files in a clean checkout, verify that both new room source files and all XPMs are present, then demonstrate a close and a failed launch.
-4. Explain outstanding requirements honestly. General directional texture support and a separate bonus build remain open. The themed overlay is an extra and does not establish sprite bonus credit.
+2. Swap roles. Trace failures before parsing, halfway through a grid and during texture initialization. Name every owner still alive at each point.
+3. Build from tracked files in a clean checkout, verify the four XPMs are present, then demonstrate a close and a failed launch.
+4. Compare your target platform with this X11 build and repeat memory checks on the evaluation machine.
 
 For the actual submission checklist, use the current campus subject and evaluation sheet. These practice questions are derived from this codebase.
+
+## Backrooms and the optional encounter
+
+The [Backrooms maze](../maps/backrooms.cub) is an ordinary scene. Its four XPM paths, ceiling color and carpet color are read by the same parser as every test map. Face east at spawn and the center ray hits the west face at (19, 10), 16.5 tiles away. The striped wall with the grille belongs to WE. The eyes inside the grille are static pixels.
+
+With `make bonus`, [encounter_bonus.c](../src/bonus/encounter_bonus.c) saves the old player position, runs the same movement and collision checks, then subtracts `hypot(new_x - old_x, new_y - old_y)` from the remaining distance. Turning in place contributes zero. Walking into a wall contributes only the distance actually traveled before contact.
+
+The first threshold is six tiles. At three tiles per second, hold W for about two seconds from spawn. The next intervals cycle through 12, 17 and 22 tiles. During each 0.88-second encounter, movement stays enabled and the distance counter pauses. The renderer paints the maze first, then [mask_bonus.c](../src/bonus/mask_bonus.c) supplies face pixels in coordinates relative to the growing mask. Outside the silhouette, the overlay darkens the maze.
+
+**Why keep the loop hook after releasing W?** The timer still needs to expire. The last frame repaints the unobstructed maze before the idle hook disconnects. Escape and window close continue to use the shared shutdown path.
