@@ -1,4 +1,45 @@
-# cub3D • From a map file to one frame
+# cub3D study guide and oral defense
+
+**hslim & ojamaled · 42 cub3D · Subject version 12.0**
+
+Start with the question **“Why is this pixel this color?”** Answering it takes you through the whole project, from reading a file to choosing a wall and writing a pixel. Then ask **“Who releases every resource if the next operation fails?”** That covers the other half of the defense.
+
+| Time available | Study route |
+|---|---|
+| 15 minutes | Draw the camera in section 3, reproduce the pixel below, then explain the shutdown path in section 8. |
+| 60 minutes | Spend 15 minutes each on parsing, geometry, rendering and a mock defense. Swap roles halfway through each topic. |
+| One evening | Work through the five sessions, run the labs in section 14, and repeat any question you could only answer by reading. |
+
+**Find a topic** · [Program](#1-program-structure) · [Parser](#2-parsing-and-validation) · [Camera](#3-coordinates-direction-and-camera) · [DDA](#4-dda-from-first-principles) · [Pixels](#5-from-wall-depth-to-pixels) · [Movement](#6-input-movement-and-collision) · [Textures](#7-verify-texture-orientation) · [Memory](#8-ownership-and-error-handling) · [Tests](#9-verification-and-debugging) · [Questions](#startup-parsing-and-ownership) · [Live edits](#11-live-modification-practice) · [Bonus](#12-backrooms-and-the-optional-encounter) · [Foundations](#13-foundations-and-tradeoffs) · [Labs](#14-practice-labs) · [Final review](#15-final-review)
+
+## Follow one pixel all the way through
+
+Run `./cub3D maps/compass.cub`. Leave the player still. Predict the color of **screen pixel (640, 384)**. Coordinates start at zero. Use the original [scene](../maps/compass.cub) and [south texture](../assets/walls/south.xpm).
+
+```text
+      x → 0   1   2   3   4
+ y ↓    +---+---+---+---+---+
+  0     | # | # | # | # | # |
+        +---+---+--*+---+---+   * hit (2.7475, 1)
+  1     | # |   | / |   | # |
+        +---+---+/--+---+---+
+  2     | # |   | N |   | # |   N player (2.5, 2.5)
+        +---+---+---+---+---+
+  3     | # |   |   |   | # |
+        +---+---+---+---+---+
+  4     | # | # | # | # | # |
+        +---+---+---+---+---+
+```
+
+1. **Parse.** The N at row 2, column 2 becomes floor. The player faces (0, −1) and the camera plane is (0.66, 0). The SO path selects south.xpm.
+2. **Aim.** Column 640 gives 2 × 640 / 1024 − 1 = 0.25. Add one quarter of the plane to the direction. The ray is (0.165, −1).
+3. **Walk the grid.** The first X crossing is 0.5 / 0.165 ≈ 3.03. The first Y crossing is 0.5. The ray enters floor (2, 1), then reaches wall (2, 0) at t = 1.5. The wall cell index is 0 along Y, while the actual surface lies on y = 1.
+4. **Select the face.** A negative Y step hits a south-facing surface. Its horizontal coordinate is 2.5 + 1.5 × 0.165 = 2.7475. The fractional part gives floor(0.7475 × 96) = **71**. This face needs no flip.
+5. **Project.** The stripe is 768 / 1.5 = 512 pixels high. Rows 128 through 639 are visible. At y = 384 the sample is floor((0.5 / 512 + 0.5) × 96) = **48**.
+6. **Decode.** After the XPM header and 26 palette entries, take character 71 of pixel row 48. The symbol is `1`. Its palette entry is `1 c #2f140d`. Here the character 1 represents a color. In the map it represents a wall.
+7. **Store.** With a 4096-byte frame stride, the destination offset is 384 × 4096 + 640 × 4 = **1,575,424 bytes**. The expected RGB value is **0x2F140D**. MLX presents the completed image.
+
+**Try changing one number.** At column 512, the X component becomes zero. X crossings are infinitely far away. You hit the same wall at the same depth but sample texture column 48. This explains why a flat wall can stay level while the picture changes across it.
 
 Use this guide with the source open. Follow one input through the program before memorizing function names. The worked examples use this checkout's 1024 × 768 screen, downward-positive Y axis and 0.66 camera plane.
 
@@ -276,6 +317,7 @@ A second make should avoid relinking. [test_rays.c](../tests/test_rays.c) traces
 
 | Scene | Center X | Center Y | Depth |
 |---|---:|---:|---:|
+| backrooms | 19 | 10 | 16.50 |
 | demo | 11 | 4 | 8.50 |
 | compass | 2 | 0 | 1.50 |
 | gallery | 2 | 6 | 1.50 |
@@ -398,7 +440,7 @@ Cover the answer column. Take turns choosing a question and ask the speaker to p
 
 For the actual submission checklist, use the current campus subject and evaluation sheet. These practice questions are derived from this codebase.
 
-## Backrooms and the optional encounter
+## 12. Backrooms and the optional encounter
 
 The [Backrooms maze](../maps/backrooms.cub) is an ordinary scene. Its four XPM paths, ceiling color and carpet color are read by the same parser as every test map. Face east at spawn and the center ray hits the west face at (19, 10), 16.5 tiles away. The striped wall with the grille belongs to WE. The eyes inside the grille are static pixels.
 
@@ -407,3 +449,163 @@ With `make bonus`, [encounter_bonus.c](../src/bonus/encounter_bonus.c) saves the
 The first threshold is six tiles. At three tiles per second, hold W for about two seconds from spawn. The next intervals cycle through 12, 17 and 22 tiles. During each 0.88-second encounter, movement stays enabled and the distance counter pauses. The renderer paints the maze first, then [mask_bonus.c](../src/bonus/mask_bonus.c) supplies face pixels in coordinates relative to the growing mask. Outside the silhouette, the overlay darkens the maze.
 
 **Why keep the loop hook after releasing W?** The timer still needs to expire. The last frame repaints the unobstructed maze before the idle hook disconnects. Escape and window close continue to use the shared shutdown path.
+
+### How the face is drawn
+
+[scare_bonus.h](../includes/scare_bonus.h) separates persistent state from per-frame calculations. The static `t_scare` survives calls. The local `t_effect` is recomputed each frame. A timer above zero keeps the effect active. With an initial encounter index of 2, the first increment modulo 3 selects kind 0.
+
+Each pixel is translated relative to the face center and divided by the current size. As size grows, more screen pixels fall inside the same mathematical shape. The cubic term grows from 0 to 1 over 0.38 seconds. Size therefore grows from 34 to 462. Sine functions add sideways and vertical motion.
+
+The mask uses squared distances for the eyes, absolute X for symmetry and parabolas for the mouth. A negative result means the pixel lies outside the painted shape. The renderer darkens the background with `(pixel >> 2) & 0x3f3f3f`. Shifting divides each channel by four, and the mask clears bits that crossed channel boundaries.
+
+**Scope for the defense.** Both builds have collisions. The bonus draws a procedural screen-space animation. It has no world position or depth test, so a nearby wall cannot occlude it. Explain that distinction if asked about animated sprites. Minimap, interactive doors and mouse rotation are absent.
+
+## 13. Foundations and tradeoffs
+
+### C concepts you should be able to demonstrate
+
+| Concept | Point to this example | Explain it aloud |
+|---|---|---|
+| Stack and heap | Local game in main, rows allocated in copy_row | The local object lasts until main returns. Each allocated row needs an explicit free. |
+| Pointer and address | `&game`, `game->map`, `&game->map` | Pass the address to share mutations. The middle expression selects a member. The last takes its address. |
+| Double pointer | `char **grid` and `char **p` in xpm_record | The first indexes row pointers. The second lets the callee advance the caller's cursor. Both have the same type. Their contracts differ. |
+| Array decay | Passing game.keys to ft_memchr | A function sees a pointer. The caller supplies the byte count while the full array type is still known. |
+| Static function | can_stand in move.c | Only this translation unit can refer to that function by name. |
+| Static local | scare in encounter_bonus.c | One instance retains values between calls. Its name is local to the function. |
+| Const pointer target | `const t_map *map` in perform_dda | The function cannot reassign map members through that pointer. Nested allocated rows still have their own pointer types. |
+| Sentinel | NULL, NUL, −1, infinity | End of pointer array, end of string, unset RGB and unreachable axis each need a different sentinel. |
+| Short-circuit evaluation | check_enclosure and read_all | In A or B, true A skips B. This protects neighbor indexing and avoids treating a failed read as a byte count. |
+| Function pointer | mlx_loop_hook | Register the callback address and context now. MLX calls it later with that context. |
+| Shallow copy | old = game->player | Six scalar values are copied independently. Copying the whole game would duplicate pointers and leave shared owners. |
+
+**Quick exercise.** What changes if you assign the raw row address to the grid? At the end of load_scene, free_split releases those raw lines. The grid now contains dangling pointers. Rendering risks an invalid read and shutdown risks a second free. Independent copies also make padding shorter rows safe.
+
+### File I/O, strings and parser states
+
+Think in three phases. Before all six settings are available, blank lines are skipped and every other line must supply a new recognized setting. After the sixth, skip leading blank lines and reject another setting. Once the grid begins, every remaining line belongs to the map. A second newline after the final map newline creates an empty row and fails here.
+
+- **Read contract.** A positive return value is the number of bytes obtained, which can be smaller than requested. Zero means end of file. A negative value means failure. The code appends its own NUL and rejects embedded NUL bytes so a hidden suffix cannot disappear during string handling.
+- **Capacity and length.** Capacity is allocated space. Length is the bytes already stored. The initial 1025 bytes allow one 1024-byte read and a terminator. Doubling capacity makes the cumulative copying cost of growth linear in bytes read.
+- **Two terminators.** For three rows of width five, the pointer array holds four slots. Each padded row holds six bytes. The fourth pointer is NULL. The sixth byte of each row is NUL. A character '0' has the printable digit value and means floor.
+- **Color grammar.** For `F  0, 7,255`, consume digits, optional spaces and the required delimiter at each step. The packed result is 0x0007FF. In `F 0,7,255x`, the last delimiter must be the end of the string, so x causes rejection. Decode green with `(color >> 8) & 255`.
+- **Whitespace.** This parser recognizes ordinary spaces in settings and the map. Tabs and carriage returns are not normalized. It rejects internal spaces in texture paths. Relative paths are resolved from the process working directory.
+- **Grid closure.** A space indicates void. A wall can border it. A floor tile cannot share an edge with it. Checking every floor tile catches disconnected open rooms. A flood fill started only at the player would miss those rooms. The algorithm permits isolated enclosed rooms.
+
+### How the palette lookup works
+
+A quoted header `"2 1 2 2"` means two pixels across, one row, two colors, two characters per pixel. Here is a minimal example matching the regression test.
+
+```text
+"2 1 2 2",
+"xy c #000000",
+"xa c #ffffff",
+"xyxa"
+```
+
+The row contains two keys, xy and xa. They share the first byte, so comparing only that byte would conflate them. The table has four slots. Starting at zero, each byte updates the hash by multiplying by 31 and adding the byte. For xy this gives 120 × 31 + 121 = 3841, slot 1 modulo 4. For xa it gives 3817, also slot 1. Comparing both bytes finds a different key, so xa continues to slot 2. Looking up xa later follows the same path.
+
+**Collision versus duplicate.** A collision means two distinct keys want the same slot. Probe forward and wrap around. A duplicate means the same key is declared twice. Reject it. During pixel validation an empty slot means an undeclared key. The table has twice the color count, so a free slot remains available.
+
+The project validates a subset of quoted XPM records with printable keys of one to four bytes. The checker validates hex lengths and digits. It accepts nonempty named values without checking every name against a color database. MiniLibX performs the actual decode. The temporary key pointers refer into the text buffer and expire with it.
+
+### Geometry from first principles
+
+**A point** describes a place. **A vector** describes a displacement. Subtract two points to get a vector. Add a displacement to a point to get a new point. A vector (3, 4) has length √(9 + 16) = 5. Normalizing divides by 5, giving (0.6, 0.8). This keeps direction and removes magnitude.
+
+**The dot product** of (a, b) and (c, d) is ac + bd. With a unit first vector it measures signed distance along that direction. In this engine, forward (0.6, 0.8) and right (−0.8, 0.6) give −0.48 + 0.48 = 0. They are perpendicular. Multiplying right by 0.66 preserves that property.
+
+**Field of view** comes from a right triangle. The forward leg has length 1 and the half-plane has length 0.66. Thus tan(half angle) = 0.66. To request 60°, choose tan(30°) ≈ 0.57735. Trigonometric C functions take radians, so convert degrees by multiplying by π/180.
+
+**Perspective** follows similar triangles. Doubling the depth halves the projected height. For square pixels, the horizontal camera model gives a focal length of 1024 / (2 × 0.66) ≈ 775.76 pixels. This renderer uses 768 as its vertical scale, a close approximation at this resolution. If you change the aspect ratio, revisit both values to avoid distorting the walls.
+
+**Raycasting and its limits.** One horizontal ray produces one vertical stripe because walls are upright, opaque and equal in height, and the camera stays level. The first solid cell hides every wall behind it on that ray. A transparent door or two stacked wall levels would require more information. World-space sprites could use an array storing the closest wall depth for each screen column.
+
+### Costs and engineering choices
+
+Let B be file bytes, R map rows, C maximum row width, W screen width, H screen height and K palette colors.
+
+| Operation | Cost and reason |
+|---|---|
+| Read bytes | O(B) total copying with geometric growth. During a resize both buffers briefly coexist. |
+| Split lines | In this libft, ft_substr calls ft_strlen on the full input for every line. With L lines this can take O(B × L). Passing known spans to a copying helper would avoid those rescans. |
+| Store and validate grid | O(R × C) time and storage. Padding simplifies neighbor access but a single long row increases the cost of every row. |
+| Palette | O(K) table space. Typical lookups take a few probes. A long cluster can require O(K) probes per key. |
+| DDA | Each axis moves in one direction only. A ray takes at most O(R + C) crossings. The renderer reuses one ray structure. |
+| One frame | O(W × H + W × (R + C)) worst case. Background and stripes touch pixels. Traversal visits cells. A tightly packed 1024 × 768 × 4 frame takes exactly 3 MiB. |
+
+### Compiling, linking and testing
+
+The preprocessor expands includes and macros. The compiler checks each translation unit, and the assembler produces object code. The linker resolves references between objects and libraries. A missing declaration is usually a compile problem. An undefined reference often means the implementation was omitted at link time. Two implementations of update_frame in one executable would give duplicate definitions.
+
+Make compares targets with prerequisites. A missing object or a newer dependency triggers rebuilding. Phony targets describe actions. The re recipe waits for fclean before invoking a new make, so parallel builds cannot clean and compile the same objects at the same time. The clean rule skips MiniLibX cleanup before its generated Makefile exists.
+
+The [negative test script](../tests/invalid.sh) creates a temporary directory under obj, changes one part of a scene, captures stderr and checks status 1, the first Error line and the expected reason. A crash fails the test even if it also produces output. The shell trap removes the fixtures. The ray test uses padded mock images and assertions. Its printed center coordinates are useful reference values, but the test does not compare every printed number with a hard-coded answer.
+
+## 14. Practice labs
+
+### Lab A · Catch a broken scene before graphics
+
+From the repository root, run the following commands after building. Only a temporary copy is edited.
+
+```sh
+mkdir -p obj
+sed 's/10N01/10N 1/' maps/compass.cub > obj/open.cub
+./cub3D obj/open.cub
+echo $?
+```
+
+**Prediction.** The player is converted to floor, and its east neighbor is void. Expect Error, Map is open, and status 1. Name the allocations already present. Now replace the sed expression with `s/10N01/10E01/`. The same cell should start facing east. Which letter appears? W.
+
+### Lab B · Derive an oblique ray
+
+Stay in compass.cub facing north. Set x = 0 on paper. Before reading the answer, calculate both first crossings, list every visited cell and give the texture face.
+
+**Solution.** The ray is (−0.66, −1). X times start at 0.75758 and increase by 1.51515. Y times start at 0.5 and increase by 1. The visited cells are (2, 1) at 0.5, (1, 1) at 0.75758 and (1, 0) at 1.5. The south face is visible at hit X = 1.51. Texture column floor(0.51 × 96) = 48. The center ray also has depth 1.5. Their Euclidean lengths differ.
+
+### Lab C · Predict a collision
+
+Face east at (3.84, 2.5) on compass.cub. Hold W and D for one 1/60-second update. Compute each attempted displacement before deciding which one is accepted.
+
+**Solution.** Each component is 0.05 / √2 ≈ 0.03536. The proposed right edge is 3.84 + 0.03536 + 0.15 = 4.02536, inside the wall at x = 4. Reject X. The Y attempt uses the old X and succeeds. The result is approximately (3.84, 2.53536). The player slides south.
+
+### Lab D · Explain a failure after three textures
+
+```sh
+sed 's|^EA .*|EA ./obj/absent-texture.xpm|' maps/demo.cub > obj/bad-ea.cub
+./cub3D obj/bad-ea.cub
+```
+
+Run this with a working X display after building. The scene itself parses. MLX creates a window and frame, then loads NO, SO and WE. EA fails validation. Explain how cleanup skips the empty fourth slot, destroys three images and the frame, destroys the window, closes the display and releases the remaining CPU allocations. Without an X display the earlier initialization step fails instead.
+
+### Lab E · Practice a live modification
+
+In a practice copy, add a single `# define PLANE_SCALE 0.577350269` to cub3d.h and use it for both plane components in spawn and turn_player. Predict a narrower view. Turn through a full circle and confirm the field of view stays stable. The center ray remains unchanged because camera_x is zero there. Check the edges visually as well. A passing center test alone cannot prove the change worked.
+
+## 15. Final review
+
+### A ten-minute partner defense
+
+| Minute | Speaker | Task |
+|---|---|---|
+| 0–2 | First partner | Start from main, describe initialization and reject an invalid map. |
+| 2–4 | Second partner | Draw the player, plane and one off-center ray. Trace the first two crossings. |
+| 4–6 | First partner | Identify the wall face, texture column, texture row and final byte address. |
+| 6–8 | Second partner | Explain simultaneous movement, a blocked axis, focus loss and shutdown. |
+| 8–10 | Both | Swap topics. Each partner predicts the result of one small code change before testing. |
+
+### Ten facts to recall without notes
+
+1. Grid access is row first, and Y increases downward.
+2. The spawn becomes floor at the center of its tile.
+3. Direction has length one. The perpendicular plane has length 0.66.
+4. A ray equals forward plus the signed camera fraction times the plane.
+5. DDA compares crossing times and saves the winning time before incrementing it.
+6. The dot product with forward is one, so that time is forward depth.
+7. The crossed axis and step sign choose the face. The other coordinate selects the texel.
+8. Clip screen rows and keep the original projected height for sampling.
+9. Scale motion by elapsed seconds, normalize diagonals and resolve axes separately.
+10. Stop the loop before destroying its resources. Free owners once and leave borrowed addresses alone.
+
+### Further reading in this repository
+
+Read [the project instructions and references](../README.md), then open [the public structures](../includes/cub3d.h), [the X11 loop](../minilibx/mlx_loop.c), [the texture decoder](../minilibx/mlx_xpm.c) and [the actual regression tests](../tests/test_rays.c). For each function, identify the inputs, outputs, assumptions and ownership. Both partners should be able to explain any section and modify it without prompts.
